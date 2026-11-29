@@ -34,10 +34,18 @@ jobs:
           if printf '%s' "$LABELS" | grep -q '"trivial"'; then
             echo "Labelled trivial — skipped."; exit 0
           fi
-          # Drop the template's HTML-comment guidance and all whitespace before measuring, so a
-          # body that is only the unfilled template, or only a title, does not pass.
-          stripped="$(printf '%s' "$BODY" | perl -0777 -pe 's/<!--.*?-->//gs')"
-          chars="$(printf '%s' "$stripped" | tr -d '[:space:]' | wc -c | tr -d ' ')"
+          # Measure the prose the author actually wrote: strip the template's HTML-comment
+          # guidance, its markdown headings, and its checklist items, then count what is left.
+          # The unfilled template is all boilerplate — headings, checkboxes and comments — so it
+          # measures near zero; only text written under "## What & why" survives.
+          chars="$(printf '%s\n' "$BODY" | awk '
+            { line = $0
+              gsub(/<!--.*-->/, "", line)
+              if (inc) { if (line ~ /-->/) { sub(/.*-->/, "", line); inc = 0 } else next }
+              if (line ~ /<!--/) { sub(/<!--.*/, "", line); inc = 1 }
+              if (line ~ /^[[:space:]]*#/) next
+              if (line ~ /^[[:space:]]*[-*][[:space:]]*\[[ xX]\]/) next
+              print line }' | tr -d '[:space:]' | wc -c | tr -d ' ')"
           if [ "${chars:-0}" -lt 40 ]; then
             echo "::error::This pull request has no real description — say what it changes and why."
             echo "From the CLI the template is not auto-added; seed it and fill it in:"
