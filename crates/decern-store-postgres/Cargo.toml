@@ -4,6 +4,7 @@ name = "decern-store-postgres"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+readme = "README.md"
 repository.workspace = true
 homepage.workspace = true
 publish = true

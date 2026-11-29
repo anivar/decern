@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
+readme.workspace = true
 description = "Append-only, Ed25519-signed, hash-chained tamper-evident decision ledger."
 repository.workspace = true
 homepage.workspace = true

@@ -6,6 +6,7 @@ decern fills a gap decide-only policy engines leave open: a decision you can pro
 
 ## Pages
 - [Home](https://decern.anivar.net/): what decern is, how it works, an interactive protocol explorer that steps through how a caller is established under each of the five postures (bearer, signed-request, SPIFFE, AAuth, trusted front) and what happens to the request, the contestability triad, the architecture, and how to run it.
+- [Standards conformance](https://decern.anivar.net/standards.html): each specification decern implements, what it requires, what decern does, and each deviation named.
 
 ## Source and documentation
 - [Repository](https://github.com/anivar/decern)

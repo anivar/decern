@@ -62,7 +62,10 @@ The mode chooses which one drives the egress.
 - **`record`.** Fail-open; decern is off the critical path. The adapter records the decision in
   decern for the subject to contest, then lets the request through **whatever** decern says or does
   — a decern outage never blocks egress, and a request decern could not be asked about goes through
-  unrecorded. Use it when Substrate's own `EgressPolicy` already enforces
+  unrecorded. Because that is silent from the outside, `record` refuses to start when the PDP's
+  `/healthz` does not answer at boot; a PDP lost later, or one that refuses the adapter's token,
+  still lets requests through unrecorded, with one `decern=unavailable` line each on stderr. Use
+  it when Substrate's own `EgressPolicy` already enforces
   destinations and decern's value is the contestable log. Pair it with `observability_mode` on the
   Substrate filter so Envoy does not wait on the callout at all.
 
@@ -76,8 +79,8 @@ availability bottleneck. `enforce` is the default only because fail-closed is th
 
 | Flag | Default | Description |
 |---|---|---|
-| `--listen-addr` | `127.0.0.1:50051` | Address for the ext_proc gRPC server. An in-cluster deployment binds `0.0.0.0` (with TLS). |
-| `--pdp-url` | `http://127.0.0.1:8080` | AuthZEN PDP base URL; `/access/v1/evaluation` is appended. |
+| `--listen-addr` | `127.0.0.1:50051` | Address for the ext_proc gRPC server. Any address that is not loopback (an in-cluster `0.0.0.0`) starts only with `--tls-cert`, `--tls-key` and `--tls-client-ca`. |
+| `--pdp-url` | `http://127.0.0.1:8080` | AuthZEN PDP base URL; `/access/v1/evaluation` is appended. Must be `http://`: the client carries no TLS, and any other scheme is refused at start. |
 | `--mode` | `enforce` | `enforce` (block on deny/failure) or `record` (never block; record only). |
 | `--identity-attr` | `filter_state['dev.ate.actor.identity']` | The ext_proc attribute key Substrate's atenet dispatch sets and reads the actor identity under. |
 | `--subject-type` | `Actor` | AuthZEN subject entity type. |
@@ -85,7 +88,7 @@ availability bottleneck. `enforce` is the default only because fail-closed is th
 | `--pdp-timeout-secs` | `1` | Deadline for the whole PDP exchange; keep it below Substrate's `message_timeout` (2s). |
 | `--pdp-bearer-token` | *(none)* | Optional bearer token for the PDP. Prefer `PDP_BEARER_TOKEN` in the env. |
 | `--tls-cert` / `--tls-key` | *(none)* | Serve the ext_proc over TLS. Required in-cluster; without them the server is plaintext h2c (local dev only). |
-| `--tls-client-ca` | *(none)* | CA bundle to verify Substrate's client certificate (mutual TLS). |
+| `--tls-client-ca` | *(none)* | CA bundle to verify Substrate's client certificate (mutual TLS). Needs `--tls-cert`; required off loopback. |
 
 ---
 
@@ -148,9 +151,11 @@ unreachable, so the egress fails closed end to end.
 
 The adapter trusts only the actor identity Substrate delivers as a request **attribute**, which the
 actor cannot set, and the `:method`/`:authority` the gateway parsed. It never trusts the actor's own
-claims. In-cluster the adapter must require Substrate's client certificate (`--tls-client-ca`), so
-only the egress gateway can reach it; without that, whoever reaches the adapter could ask for any
-decision. The default `--listen-addr` is loopback for exactly this reason.
+claims. Whoever reaches the adapter chooses the identity it sends, under the adapter's PDP
+credential, so off loopback the adapter starts only with `--tls-cert`, `--tls-key` and
+`--tls-client-ca`: only a caller holding a client certificate from that CA, meaning the egress
+gateway, can reach it. Plaintext, or TLS without a client CA, is refused unless `--listen-addr` is a
+loopback address, which is the default.
 
 ---
 

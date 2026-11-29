@@ -61,6 +61,13 @@ impl PdpClient {
         bearer_token: Option<String>,
     ) -> Result<Self, String> {
         let trimmed = pdp_url.trim_end_matches('/');
+        // The client speaks plain HTTP only. An `https://` URL would otherwise parse, fail on
+        // every request, and in `record` mode let every request through unrecorded.
+        if !trimmed.starts_with("http://") {
+            return Err(format!(
+                "PDP URL '{pdp_url}' must start with http:// (this client carries no TLS)"
+            ));
+        }
         let eval_str = format!("{trimmed}/access/v1/evaluation");
         let health_str = format!("{trimmed}/healthz");
         let eval_uri = Uri::from_str(&eval_str)
@@ -157,5 +164,17 @@ impl PdpClient {
             ))
         })?;
         Ok(parsed.decision)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PdpClient;
+
+    #[test]
+    fn only_a_plain_http_pdp_url_is_accepted() {
+        assert!(PdpClient::new("http://127.0.0.1:8080", 1, None).is_ok());
+        assert!(PdpClient::new("https://pdp.example", 1, None).is_err());
+        assert!(PdpClient::new("127.0.0.1:8080", 1, None).is_err());
     }
 }

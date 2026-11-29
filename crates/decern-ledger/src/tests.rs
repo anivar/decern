@@ -2146,6 +2146,16 @@ fn opened_ms_rebase_rolls_back_in_memory_on_a_failed_persist_so_a_retry_still_pe
     let mut perms = std::fs::metadata(&dir).unwrap().permissions();
     perms.set_mode(0o500);
     std::fs::set_permissions(&dir, perms.clone()).unwrap();
+    // A process that can still write into a read-only directory (root, or a capability such
+    // as CAP_DAC_OVERRIDE) cannot make the persist fail this way, so there is nothing to test.
+    let probe = dir.join("write-probe");
+    if std::fs::write(&probe, b"").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        perms.set_mode(0o700);
+        std::fs::set_permissions(&dir, perms).unwrap();
+        eprintln!("skipped: this process can write into a read-only directory");
+        return;
+    }
     l.append(e0.clone())
         .expect_err("save_manifest should fail while the dir is read-only");
     perms.set_mode(0o700);
