@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
+readme.workspace = true
 description = "Persistence traits and file-backed reference stores for the decern ledger and missions."
 repository.workspace = true
 homepage.workspace = true

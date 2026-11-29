@@ -104,9 +104,28 @@ pub struct Args {
     #[arg(long, value_name = "FILE", requires = "tls_cert")]
     pub tls_key: Option<String>,
 
-    /// CA bundle (PEM) to verify Substrate's client certificate (mutual TLS).
-    #[arg(long, value_name = "FILE")]
+    /// CA bundle (PEM) to verify Substrate's client certificate (mutual TLS). Required with
+    /// any `--listen-addr` that is not a loopback address.
+    #[arg(long, value_name = "FILE", requires = "tls_cert")]
     pub tls_client_ca: Option<String>,
+}
+
+/// Refuse a listener anyone off this host could reach without a client certificate.
+///
+/// Whoever reaches the adapter chooses the actor identity it sends to the PDP, under the
+/// adapter's own PDP credential, which decern treats as a PEP that may name any subject. So off
+/// loopback the only callers must be ones holding a certificate from `--tls-client-ca`:
+/// plaintext, or TLS without a client CA, would let any peer in the network write egress records
+/// under an actor of its choosing.
+pub fn check_listener(listen_addr: SocketAddr, tls: bool, client_ca: bool) -> Result<(), String> {
+    if listen_addr.ip().is_loopback() || (tls && client_ca) {
+        return Ok(());
+    }
+    Err(format!(
+        "--listen-addr {listen_addr} is not a loopback address: pass --tls-cert, --tls-key and \
+         --tls-client-ca, so only a caller holding a client certificate from that CA can send \
+         an actor identity"
+    ))
 }
 
 /// How a decern decision is applied to the egress request.
@@ -320,6 +339,11 @@ impl ExternalProcessor for EgressAuthz {
 
 pub async fn run_main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    check_listener(
+        args.listen_addr,
+        args.tls_cert.is_some() && args.tls_key.is_some(),
+        args.tls_client_ca.is_some(),
+    )?;
 
     let pdp = Arc::new(PdpClient::new(
         &args.pdp_url,
@@ -331,6 +355,18 @@ pub async fn run_main() -> Result<(), Box<dyn std::error::Error>> {
             "substrate-egress-extproc: PDP reachable at {}",
             args.pdp_url
         ),
+        // In `record` mode an unreachable PDP permits every request and records none of them,
+        // which is silent from the outside: the mode exists for the record, so a start that
+        // cannot reach the PDP is refused rather than run unrecorded. `enforce` fails closed on
+        // its own, so a warning is enough there.
+        Err(e) if args.mode == Mode::Record => {
+            return Err(format!(
+                "record mode: PDP at {} is not reachable ({e}); every request would pass \
+                 unrecorded, so the adapter does not start",
+                args.pdp_url
+            )
+            .into());
+        }
         Err(e) => eprintln!(
             "substrate-egress-extproc: WARNING — PDP at {} not reachable on boot ({e})",
             args.pdp_url
@@ -498,6 +534,24 @@ mod tests {
         assert!(is_continue(&response_for(&Outcome::Allow, Mode::Record)));
         assert!(is_continue(&response_for(&Outcome::Deny, Mode::Record)));
         assert!(is_continue(&response_for(&Outcome::Cannot, Mode::Record)));
+    }
+
+    #[test]
+    fn a_listener_off_loopback_needs_mutual_tls() {
+        let lo: SocketAddr = "127.0.0.1:50051".parse().unwrap();
+        let lo6: SocketAddr = "[::1]:50051".parse().unwrap();
+        let any: SocketAddr = "0.0.0.0:50051".parse().unwrap();
+        assert!(check_listener(lo, false, false).is_ok());
+        assert!(check_listener(lo6, false, false).is_ok());
+        assert!(
+            check_listener(any, false, false).is_err(),
+            "plaintext off loopback"
+        );
+        assert!(
+            check_listener(any, true, false).is_err(),
+            "TLS without a client CA"
+        );
+        assert!(check_listener(any, true, true).is_ok());
     }
 
     #[test]

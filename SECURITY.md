@@ -8,6 +8,9 @@
 | latest minor | Yes |
 
 Only the latest minor release receives security fixes — version-free on purpose, so this page cannot go stale when a release ships.
+The current design's last feature release takes its security fixes as patch releases; the next
+line, built beside it under new crate names (see [ROADMAP.md](ROADMAP.md)), is a separate line
+and states its own support when it first publishes.
 
 ## Reporting a Vulnerability
 

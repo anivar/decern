@@ -99,6 +99,16 @@ Upgrading from 0.6.0:
   not report it. The same check makes two replicas started together on an empty store under
   different keys each answer `503` for a shard the other wrote first, where both recorded into it
   before. Authored by @anivar.
+- **Evaluate Agent Substrate actor egress against decern.** A new example,
+  `examples/substrate_egress_extproc/`, is an Envoy `ext_proc` service that Agent Substrate's egress
+  gateway calls on every outbound request. It reads the verified actor identity and the destination
+  and evaluates them against `decern-serve`'s AuthZEN endpoint, in one of two modes: `enforce` blocks
+  egress with a 403 on a deny or any failure (fail-closed), and `record` records the decision for the
+  subject to contest and never blocks (fail-open, decern off the request path). The decision stays
+  separate from the forwarding — the adapter never proxies. It starts on an address other than
+  loopback only with `--tls-cert`, `--tls-key` and `--tls-client-ca`, since whoever reaches it
+  chooses the actor identity it sends; `record` refuses to start when the PDP does not answer at
+  boot, and a PDP lost later lets requests through unrecorded. Authored by @anivar.
 
 ### Changed
 
@@ -241,6 +251,10 @@ Upgrading from 0.6.0:
 
 ### Fixed
 
+- **Every published package carries the licence and the notice.** The nine crates now ship
+  `LICENSE`, `NOTICE` and a README, the Python wheel and sdist ship `LICENSE` and `NOTICE`, and the
+  npm package adds `NOTICE`. The Python package also ships `py.typed`, so type checkers read the
+  hints its `Typing :: Typed` classifier promised.
 - **A second process can no longer fork the single-file ledger.** Two `decern-serve` processes
   pointed at one `--ledger` file both served decisions, each chaining from the same record, so
   the ledger stopped verifying and the next start refused it. Opening a single-file ledger for
@@ -581,6 +595,8 @@ at each decision. Stated now:
 - `decern explain` without `--pubkey` exits 0 and says the signature was not checked. Its prose
   form escapes control characters and no other; `--json` prints a record as stored.
 - The TypeScript and Go clients follow redirects with their runtime's defaults.
+- The Substrate egress adapter's `record` mode checks the PDP only at start: a PDP lost later, or
+  one that refuses the adapter's token, lets each request through unrecorded, with a line on stderr.
 - `/healthz` makes no call of its own to the disk or the database: it answers `503` only after
   a decision has met the failure. The server logs nothing after it starts.
 - The Windows build does not protect its files by permission.

@@ -35,7 +35,8 @@
     "dist",
     "!dist/tests",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc",

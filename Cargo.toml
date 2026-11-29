@@ -19,6 +19,9 @@ license = "Apache-2.0"
 publish = true
 repository = "https://github.com/anivar/decern"
 homepage = "https://decern.anivar.net/"
+# Each crate page shows the project README; crates.io resolves its relative links against
+# `repository`. decern-store-postgres carries its own.
+readme = "README.md"
 
 [workspace.dependencies]
 decern-crypto = { path = "crates/decern-crypto", version = "0.7.0" }
