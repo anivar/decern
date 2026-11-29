@@ -105,10 +105,14 @@ pub enum KernelError {
 ///
 /// ```
 /// use decern_kernel::EntityRef;
+/// use serde_json::json;
 ///
+/// // On the wire the type is `type`, as AuthZEN spells it.
 /// let principal = EntityRef { ty: "Principal".into(), id: "alice".into() };
-/// let resource = EntityRef { ty: "Resource".into(), id: "doc1".into() };
-/// assert_eq!(principal.ty, "Principal");
+/// assert_eq!(
+///     serde_json::to_value(&principal).unwrap(),
+///     json!({"type": "Principal", "id": "alice"})
+/// );
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntityRef {
@@ -124,31 +128,7 @@ pub struct EntityRef {
 /// action does not apply to) is a Deny with an error and no reasons, and a policy that
 /// failed to evaluate is reported here and skipped, whatever the decision.
 ///
-/// # Examples
-///
-/// ```
-/// use decern_kernel::{EntityRef, Kernel, Model};
-/// use serde_json::json;
-///
-/// let k = Kernel::new(&Model::builtin()).unwrap();
-/// let allow = k.check(
-///     &EntityRef { ty: "Principal".into(), id: "corp".into() },
-///     "Read",
-///     &EntityRef { ty: "Resource".into(), id: "claim1".into() },
-///     &json!({"now": 100}),
-/// );
-/// assert!(allow.decision);
-/// assert!(!allow.reasons.is_empty(), "an Allow names its permits");
-///
-/// let deny = k.check(
-///     &EntityRef { ty: "Principal".into(), id: "agent1".into() },
-///     "Read",
-///     &EntityRef { ty: "Resource".into(), id: "claim1".into() },
-///     &json!({"now": 500}),
-/// );
-/// assert!(!deny.decision);
-/// assert!(!deny.reasons.is_empty(), "a forbid-caused Deny names the forbid");
-/// ```
+/// [`Kernel::check`] shows an Allow and a forbid-caused Deny side by side.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckResponse {
     pub decision: bool,
@@ -189,9 +169,12 @@ impl Kernel {
     /// # Examples
     ///
     /// ```
-    /// use decern_kernel::{Kernel, Model};
+    /// use decern_kernel::{Kernel, Model, with_evaluation_stack};
     ///
-    /// let kernel = Kernel::new(&Model::builtin()).expect("builtin model loads");
+    /// // Load on a thread with enough stack: a static musl binary that loads a model on its
+    /// // main thread fails at startup (see [`with_evaluation_stack`]).
+    /// let loaded = with_evaluation_stack("load", || Kernel::new(&Model::builtin()).is_ok()).unwrap();
+    /// assert!(loaded);
     /// ```
     pub fn new(model: &Model) -> Result<Self, KernelError> {
         let (schema, _warnings) = Schema::from_cedarschema_str(&model.schema)
@@ -309,17 +292,30 @@ impl Kernel {
     /// # Examples
     ///
     /// ```
-    /// use decern_kernel::{EntityRef, Kernel, Model};
+    /// use decern_kernel::{EntityRef, Kernel, Model, with_evaluation_stack};
     /// use serde_json::json;
     ///
-    /// let k = Kernel::new(&Model::builtin()).unwrap();
-    /// let r = k.check(
-    ///     &EntityRef { ty: "Principal".into(), id: "corp".into() },
-    ///     "Read",
-    ///     &EntityRef { ty: "Resource".into(), id: "claim1".into() },
-    ///     &json!({"now": 100}),
-    /// );
-    /// assert!(r.decision);
+    /// with_evaluation_stack("check", || {
+    ///     let k = Kernel::new(&Model::builtin()).unwrap();
+    ///     let allow = k.check(
+    ///         &EntityRef { ty: "Principal".into(), id: "corp".into() },
+    ///         "Read",
+    ///         &EntityRef { ty: "Resource".into(), id: "claim1".into() },
+    ///         &json!({"now": 100}),
+    ///     );
+    ///     assert!(allow.decision);
+    ///     assert!(!allow.reasons.is_empty(), "an Allow names its permits");
+    ///
+    ///     let deny = k.check(
+    ///         &EntityRef { ty: "Principal".into(), id: "agent1".into() },
+    ///         "Read",
+    ///         &EntityRef { ty: "Resource".into(), id: "claim1".into() },
+    ///         &json!({"now": 500}),
+    ///     );
+    ///     assert!(!deny.decision);
+    ///     assert!(!deny.reasons.is_empty(), "a forbid-caused Deny names the forbid");
+    /// })
+    /// .unwrap();
     /// ```
     pub fn check(
         &self,
